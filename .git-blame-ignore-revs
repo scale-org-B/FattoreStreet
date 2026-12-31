@@ -1,0 +1,10 @@
+# Bulk-reformat commits whose authorship is noise in `git blame`.
+#
+# GitHub honours this file automatically. To use it locally:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+#
+# Only add commits that are PURELY mechanical reformatting with no logic
+# change. One full 40-character SHA per line.
+
+# apply spotless:apply across springboot (imports, tabs->spaces, trailing WS)
+cd741cb11b76be11789a7f3d559c755d89d14291

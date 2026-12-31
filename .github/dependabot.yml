@@ -1,0 +1,75 @@
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /django
+    schedule:
+      interval: weekly
+    groups:
+      uv-minor-patch:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: npm
+    directory: /react-app
+    schedule:
+      interval: weekly
+    groups:
+      npm-minor-patch:
+        update-types:
+          - minor
+          - patch
+    ignore:
+      # 0.5.x requires eslint >=9; unpin after the ESLint 9 migration.
+      - dependency-name: eslint-plugin-react-refresh
+        versions: [">=0.5.0"]
+      # React 19 is a coordinated migration (testing-library 16+, types,
+      # react-bootstrap/recharts compat) — do it deliberately, not via PR.
+      - dependency-name: react
+        update-types: ["version-update:semver-major"]
+      - dependency-name: react-dom
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/react-dom"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: maven
+    directory: /springboot
+    schedule:
+      interval: weekly
+    groups:
+      maven-minor-patch:
+        update-types:
+          - minor
+          - patch
+
+  # Base-image pins in the Dockerfiles. Majors are ignored: the springboot
+  # builder and runtime stay on a Temurin LTS, and python/node/maven majors are
+  # migrations.
+  - package-ecosystem: docker
+    directories:
+      - /django
+      - /springboot
+      - /nginx
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  # Image pins in the compose files (postgres, redis, pgadmin4, nginx). Majors
+  # are ignored: postgres needs a dump/restore or pg_upgrade, and redis moves
+  # with the client pins in django/pyproject.toml.
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

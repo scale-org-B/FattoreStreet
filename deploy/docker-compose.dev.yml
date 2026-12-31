@@ -1,0 +1,84 @@
+# FattoreStreet local development deployment -- approximates production on a
+# dev machine. Differences from the production files (docker-compose.yml +
+# docker-compose.infra.yml), which stay untouched:
+#
+#   - django/springboot images are BUILT from local source, not pulled
+#   - config is plain env vars below (no SECRETS_ARN / Secrets Manager;
+#     the entrypoints skip the fetch when SECRETS_ARN is unset)
+#   - stock nginx with nginx.dev.conf + the built frontend bind-mounted
+#     (port 80, no SSL) instead of the baked johnfattore/nginx image
+#   - postgres/redis use a named volume and stay unpublished; the app talks
+#     to them over the compose network
+#   - default json-file logging (no awslogs), own isolated network
+#
+# Prerequisites + commands: see the "Local development deployment" section in
+# compose.sh. All values below are dev-only defaults -- nothing secret.
+
+name: fattorestreet-dev
+
+x-django-env: &django-env
+  DATABASE: postgresDocker
+  POSTGRES_PASSWORD: postgres  # pragma: allowlist secret
+  SECRET_KEY: dev-only-secret-key-do-not-use-in-production  # pragma: allowlist secret
+  DEBUG: "True"
+  REDIS_URL: redis://redis:6379
+  DJANGO_FORCE_SCRIPT_NAME: /django
+  HOME_URL: http://localhost/
+  # The chatbot calls AWS Bedrock with the default credential chain; with no AWS
+  # credentials in the container only the chatbot fails (it answers 503)
+  AWS_REGION: us-east-1
+
+services:
+  postgres:
+    image: postgres:17.12-trixie
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # creates the extra "springboot" database on first init (django uses
+      # the default "postgres" db); Flyway migrates the schema on app start
+      - ./dev-init:/docker-entrypoint-initdb.d:ro
+    environment:
+      POSTGRES_PASSWORD: postgres  # pragma: allowlist secret
+    restart: unless-stopped
+
+  redis:
+    image: redis:8.12.0
+    restart: unless-stopped
+
+  django:
+    build: ../django
+    environment: *django-env
+    depends_on: [postgres, redis]
+    restart: unless-stopped
+
+  springboot:
+    build: ../springboot
+    environment:
+      # No SECRET_KEY: it is Django's. Spring Boot's only consumer was the JWT
+      # verification for the /admin routes, which have been retired.
+      DB_URL: jdbc:postgresql://postgres:5432/springboot
+      DB_USERNAME: postgres
+      POSTGRES_PASSWORD: postgres  # pragma: allowlist secret
+      SEC_CONTACT_EMAIL: johnefattore@gmail.com
+      DJANGO_PORTFOLIO_BASE_URL: http://django:8000
+      # llama.cpp runs on the host, not in compose
+      LLM_SERVER_URL: http://host.docker.internal:8081
+      # /fred-data reads this at request time; a dummy breaks only economic indicators
+      FRED_API_KEY: dev-dummy-fred-api-key  # pragma: allowlist secret
+      # FRED response cache; the same instance Django uses
+      REDIS_URL: redis://redis:6379
+    depends_on: [postgres, redis]
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.31.10
+    ports:
+      - "80:80"
+    volumes:
+      - ../nginx/nginx.dev.conf:/etc/nginx/nginx.conf:ro
+      - ../nginx/dist:/var/www/dist:ro
+      - ../nginx/static:/var/www/static:ro
+    depends_on: [django, springboot]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
